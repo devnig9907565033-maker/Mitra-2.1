@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.token.email == 'Dev.nig.9907565033@gmail.com' ||
+          request.auth.token.email == 'dev.nig.9907565033@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.displayName is string &&
+        data.displayName.size() <= 120 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+        data.role in ['OWNER', 'TENANT', 'BOTH', 'USER'] &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidCloudRoom(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.state is string &&
+        data.state.size() >= 1 &&
+        data.state.size() <= 80 &&
+        data.city is string &&
+        data.city.size() >= 1 &&
+        data.city.size() <= 80 &&
+        (!('locality' in data) || (data.locality is string && data.locality.size() <= 120)) &&
+        data.rentPerMonth is int &&
+        data.rentPerMonth >= 0 &&
+        data.rentPerMonth <= 1000000 &&
+        data.roomType is string &&
+        data.roomType.size() >= 1 &&
+        data.roomType.size() <= 50 &&
+        data.booked is bool &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidCloudPaymentProof(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.payerMasked is string &&
+        data.payerMasked.size() >= 1 &&
+        data.payerMasked.size() <= 40 &&
+        (!('payerName' in data) || (data.payerName is string && data.payerName.size() <= 100)) &&
+        (!('payerRole' in data) || (data.payerRole in ['Owner', 'Tenant'])) &&
+        data.amountInr is int &&
+        data.amountInr >= 1 &&
+        data.amountInr <= 100000 &&
+        data.purpose in ['TENANT_UNLOCK', 'OWNER_POST', 'MEMBERSHIP'] &&
+        data.state is string &&
+        data.state.size() >= 1 &&
+        data.state.size() <= 80 &&
+        data.utrRef is string &&
+        data.utrRef.matches('^[0-9]{12}$') &&
+        (!('aiDetectedUtr' in data) || (data.aiDetectedUtr is string && data.aiDetectedUtr.matches('^[0-9]{12}$'))) &&
+        (!('utrMatched' in data) || data.utrMatched is bool) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240)) &&
+        data.hasProofScreenshot is bool &&
+        data.approvalStatus in ['PENDING_APPROVAL', 'PENDING', 'APPROVED', 'REJECTED'] &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidImportantNotice(data) {
+      return data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.message is string &&
+        data.message.size() <= 1500 &&
+        data.active is bool &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+        isValidUserAccount(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /rooms/{roomId} {
+        allow get: if isValidId(roomId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(roomId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'title', 'state', 'city', 'rentPerMonth', 'roomType', 'booked', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'state', 'city', 'locality', 'rentPerMonth', 'roomType', 'booked', 'createdAt', 'updatedAt']) &&
+          isValidCloudRoom(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+          isValidId(roomId) &&
+          isValidCloudRoom(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'state', 'city', 'locality', 'rentPerMonth', 'roomType', 'booked', 'updatedAt'])) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'state', 'city', 'locality', 'rentPerMonth', 'roomType', 'booked', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(roomId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(paymentId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        // Users can only create PENDING_APPROVAL payment proofs when UTR matches AI-detected UTR (cannot self-approve!)
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(paymentId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'payerMasked', 'payerName', 'payerRole', 'amountInr', 'purpose', 'state', 'utrRef', 'aiDetectedUtr', 'utrMatched', 'hasProofScreenshot', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'payerMasked', 'payerName', 'payerRole', 'amountInr', 'purpose', 'state', 'utrRef', 'aiDetectedUtr', 'utrMatched', 'hasProofScreenshot', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+          incoming().approvalStatus == 'PENDING_APPROVAL' &&
+          incoming().utrMatched == true &&
+          incoming().utrRef == incoming().aiDetectedUtr &&
+          isValidCloudPaymentProof(incoming(), userId);
+
+        // Only Admin can transition approvalStatus to APPROVED or REJECTED (with optional rejectionReason)
+        allow update: if isSignedIn() &&
+          isValidId(paymentId) &&
+          isValidCloudPaymentProof(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().utrRef == existing().utrRef &&
+          incoming().amountInr == existing().amountInr &&
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'rejectionReason', 'updatedAt']);
+
+        allow delete: if isValidId(paymentId) && isAdmin();
+      }
+    }
+    match /app_config/important_notice {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().keys().hasAll(['title', 'message', 'active', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'message', 'active', 'updatedAt']) &&
+        isValidImportantNotice(incoming());
+      allow delete: if isAdmin();
+    }
+  }
+}

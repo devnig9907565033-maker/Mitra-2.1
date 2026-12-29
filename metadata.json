@@ -1,0 +1,6 @@
+{
+  "name": "Mitra",
+  "description": "Pan-India room rentals and owner-tenant connections with OTP login, role selection, 6 Indian languages, Mitra personal notes, and direct chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

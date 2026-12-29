@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Authenticated Mitra user metadata scoped strictly to the owning UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown inside the user's own account view."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional 10-digit mobile number provided by the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER", "TENANT", "BOTH", "USER"],
+          "description": "Selected Mitra role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "CloudRoomListing": {
+      "title": "Cloud Room Listing",
+      "description": "User-authored room listing synced under the owner's UID namespace.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short room listing title."
+        },
+        "state": {
+          "type": "string",
+          "description": "Indian state or UT."
+        },
+        "city": {
+          "type": "string",
+          "description": "City name."
+        },
+        "locality": {
+          "type": "string",
+          "description": "Locality or neighborhood."
+        },
+        "rentPerMonth": {
+          "type": "integer",
+          "description": "Monthly rent in INR."
+        },
+        "roomType": {
+          "type": "string",
+          "description": "Room category such as 1BHK, 1RK, PG/Hostel, Family Flat."
+        },
+        "booked": {
+          "type": "boolean",
+          "description": "Whether the room is currently booked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "state", "city", "rentPerMonth", "roomType", "booked", "createdAt", "updatedAt"]
+    },
+    "CloudPaymentProof": {
+      "title": "Cloud Payment Proof",
+      "description": "Manual UPI QR payment record submitted by a user with 12-digit UTR and verification status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the paying user."
+        },
+        "payerMasked": {
+          "type": "string",
+          "description": "Masked phone or identifier."
+        },
+        "amountInr": {
+          "type": "integer",
+          "description": "Amount paid in INR."
+        },
+        "purpose": {
+          "type": "string",
+          "enum": ["TENANT_UNLOCK", "OWNER_POST", "MEMBERSHIP"],
+          "description": "Purpose of the payment."
+        },
+        "state": {
+          "type": "string",
+          "description": "Indian state associated with the transaction."
+        },
+        "utrRef": {
+          "type": "string",
+          "description": "12-digit UPI UTR reference number."
+        },
+        "hasProofScreenshot": {
+          "type": "boolean",
+          "description": "Whether the user attached a payment screenshot on device."
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Verification status managed by Admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "payerMasked", "amountInr", "purpose", "state", "utrRef", "hasProofScreenshot", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "ImportantNotice": {
+      "title": "Important Notice",
+      "description": "Global Admin announcement displayed to all users immediately on login.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short notice heading."
+        },
+        "message": {
+          "type": "string",
+          "description": "Full bilingual or Hindi/English notice message."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the notice is currently active and shown on login."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["title", "message", "active", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user private account document owned strictly by userId."
+    },
+    "/users/{userId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/CloudRoomListing" },
+      "description": "User-owned room listings backed up to Firestore."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CloudPaymentProof" },
+      "description": "Per-user manual QR payment proofs and Admin verification statuses."
+    },
+    "/app_config/important_notice": {
+      "schema": { "$ref": "#/entities/ImportantNotice" },
+      "description": "Global Admin announcement readable by all signed-in users and writable only by Admin."
+    }
+  }
+}
